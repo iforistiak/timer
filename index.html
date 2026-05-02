@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pro Timepiece</title>
+    <style>
+        :root { --bg: #050505; --panel: #111111; --accent: #ffffff; --gray: #444444; --danger: #ff3b30; }
+        body { margin: 0; background: var(--bg); font-family: 'Inter', sans-serif; color: var(--accent); display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+        .container { width: 90%; max-width: 380px; background: var(--panel); padding: 2rem; border-radius: 32px; box-shadow: 0 10px 30px rgba(0,0,0,0.6); border: 1px solid #222; }
+        .tabs { display: flex; gap: 20px; margin-bottom: 2rem; justify-content: center; }
+        .tab { cursor: pointer; color: var(--gray); font-size: 0.8rem; padding-bottom: 5px; border-bottom: 2px solid transparent; transition: 0.3s; }
+        .tab.active { color: var(--accent); border-bottom: 2px solid var(--accent); }
+        .display { font-size: 3.5rem; font-variant-numeric: tabular-nums; text-align: center; margin: 1.5rem 0; font-weight: 200; }
+        .timer-input { display: none; justify-content: center; gap: 10px; margin-bottom: 2rem; }
+        .timer-input input { width: 70px; background: #1a1a1a; border: 1px solid #333; color: white; padding: 12px; border-radius: 12px; text-align: center; }
+        .controls { display: flex; gap: 15px; }
+        button { flex: 1; padding: 16px; border-radius: 16px; border: none; cursor: pointer; font-weight: 600; text-transform: uppercase; transition: 0.2s; }
+        .start { background: var(--accent); color: black; }
+        .reset { background: #1a1a1a; color: var(--accent); border: 1px solid #333; }
+        .ringing { background: var(--danger) !important; color: white !important; animation: pulse 1s infinite; }
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="tabs">
+        <div class="tab active" id="sw-tab" onclick="setMode('stopwatch')">STOPWATCH</div>
+        <div class="tab" id="tm-tab" onclick="setMode('timer')">TIMER</div>
+    </div>
+    <div class="display" id="display">00:00:00</div>
+    <div class="timer-input" id="timer-ui">
+        <input type="number" id="h" placeholder="HH" min="0">
+        <input type="number" id="m" placeholder="MM" min="0" max="59">
+        <input type="number" id="s" placeholder="SS" min="0" max="59">
+    </div>
+    <div class="controls">
+        <button class="reset" id="reset-btn" onclick="reset()">Reset</button>
+        <button class="start" id="action-btn" onclick="toggle()">Start</button>
+    </div>
+</div>
+
+<script>
+    let mode = 'stopwatch', running = false, startTime, elapsed = 0, interval, audioCtx, audioInterval;
+    const display = document.getElementById('display');
+    const actionBtn = document.getElementById('action-btn');
+
+    // Web Audio API for sound
+    function playAlarm() {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        audioInterval = setInterval(() => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.frequency.value = 880;
+            gain.gain.value = 0.1;
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.2);
+        }, 500);
+    }
+
+    function stopAlarm() {
+        if (audioInterval) clearInterval(audioInterval);
+        if (audioCtx) audioCtx.close();
+        actionBtn.classList.remove('ringing');
+        reset();
+    }
+
+    function setMode(m) {
+        mode = m;
+        document.getElementById('sw-tab').classList.toggle('active', m === 'stopwatch');
+        document.getElementById('tm-tab').classList.toggle('active', m === 'timer');
+        document.getElementById('timer-ui').style.display = (m === 'timer') ? 'flex' : 'none';
+        reset();
+    }
+
+    function toggle() {
+        if (actionBtn.classList.contains('ringing')) { stopAlarm(); return; }
+        
+        if (running) {
+            clearInterval(interval);
+            running = false;
+            actionBtn.innerText = "Start";
+        } else {
+            if (mode === 'timer' && elapsed === 0) {
+                elapsed = (parseInt(document.getElementById('h').value || 0)*3600 + 
+                           parseInt(document.getElementById('m').value || 0)*60 + 
+                           parseInt(document.getElementById('s').value || 0))*1000;
+            }
+            startTime = Date.now() - elapsed;
+            interval = setInterval(update, 100);
+            running = true;
+            actionBtn.innerText = "Pause";
+        }
+    }
+
+    function update() {
+        elapsed = (mode === 'stopwatch') ? Date.now() - startTime : elapsed - 100;
+        if (elapsed <= 0 && mode === 'timer') {
+            clearInterval(interval);
+            running = false;
+            display.innerText = "00:00:00";
+            actionBtn.innerText = "STOP ALARM";
+            actionBtn.classList.add('ringing');
+            playAlarm();
+            return;
+        }
+        let s = Math.floor(elapsed / 1000);
+        display.innerText = `${Math.floor(s/3600).toString().padStart(2,'0')}:${Math.floor((s%3600)/60).toString().padStart(2,'0')}:${(s%60).toString().padStart(2,'0')}`;
+    }
+
+    function reset() {
+        clearInterval(interval);
+        running = false;
+        elapsed = 0;
+        display.innerText = "00:00:00";
+        actionBtn.innerText = "Start";
+    }
+</script>
+</body>
+</html>
